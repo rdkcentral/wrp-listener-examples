@@ -1,11 +1,12 @@
 module github.com/rdkcentral/wrp-listener-examples/timedListener
 
-go 1.18
+go 1.27.1
 
 require (
 	github.com/go-kit/kit v0.12.0
 	github.com/justinas/alice v1.2.0
 	github.com/spf13/viper v1.14.0
+	github.com/stretchr/testify v1.12.1
 	github.com/xmidt-org/bascule v0.11.2
 	github.com/xmidt-org/wrp-go/v3 v3.1.4
 	github.com/xmidt-org/wrp-listener v0.2.7-0.20221213174859-d1c00e6b7f16
@@ -71,9 +72,10 @@ require (
 	go.uber.org/dig v1.15.0 // indirect
 	go.uber.org/fx v1.18.2 // indirect
 	go.uber.org/multierr v1.8.0 // indirect
-	golang.org/x/crypto v0.9.0 // indirect
-	golang.org/x/sys v0.8.0 // indirect
-	golang.org/x/text v0.9.0 // indirect
+	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/protobuf v1.28.1 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.0.0 // indirect
