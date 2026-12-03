@@ -13,11 +13,11 @@ import (
 
 	"github.com/go-kit/kit/metrics/provider"
 	"github.com/justinas/alice"
+	"github.com/rdkcentral/wrp-go/v3"
+	"github.com/rdkcentral/wrp-listener-examples/timedListener/interpreter"
 	"github.com/spf13/viper"
 	"github.com/xmidt-org/bascule/acquire"
 	"github.com/xmidt-org/bascule/basculehttp"
-	"github.com/xmidt-org/interpreter"
-	"github.com/xmidt-org/wrp-go/v3"
 	webhook "github.com/xmidt-org/wrp-listener"
 	"github.com/xmidt-org/wrp-listener/hashTokenFactory"
 	secretGetter "github.com/xmidt-org/wrp-listener/secret"
