@@ -7,7 +7,6 @@ require (
 	github.com/justinas/alice v1.2.0
 	github.com/spf13/viper v1.14.0
 	github.com/xmidt-org/bascule v0.11.2
-	github.com/xmidt-org/interpreter v0.0.7
 	github.com/xmidt-org/wrp-go/v3 v3.1.4
 	github.com/xmidt-org/wrp-listener v0.2.7-0.20221213174859-d1c00e6b7f16
 	go.uber.org/zap v1.23.0
