@@ -1,4 +1,4 @@
-module github.com/xmidt-org/wrp-listener-examples/configurableListener
+module github.com/rdkcentral/wrp-listener-examples/configurableListener
 
 go 1.18
 

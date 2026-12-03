@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: wrp-listener-examples
-Upstream-Contact: Weston Schmidt <weston_scmidt@alumni.purdue.edu>
-Source: https://github.com/xmidt-org/wrp-listener-examples
+Upstream-Contact: Weston Schmidt <weston_schmidt@d73.dev>
+Source: https://github.com/rdkcentral/wrp-listener-examples
 
 Files: .gitignore
 Copyright: SPDX-FileCopyrightText: 2023 Comcast Cable Communications Management, LLC
@@ -27,6 +27,3 @@ Files: NOTICE
 Copyright: SPDX-FileCopyrightText: 2023 Comcast Cable Communications Management, LLC
 License: Apache-2.0
 
-Files: .whitesource
-Copyright: SPDX-FileCopyrightText: 2023 Comcast Cable Communications Management, LLC
-License: Apache-2.0

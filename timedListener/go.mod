@@ -1,4 +1,4 @@
-module github.com/xmidt-org/wrp-listener-examples/timedListener
+module github.com/rdkcentral/wrp-listener-examples/timedListener
 
 go 1.18
 
