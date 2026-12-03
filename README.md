@@ -1,4 +1,9 @@
 # wrp-listener-examples
+
+> [!NOTE]
+> This repository moved from [xmidt-org/wrp-listener-examples](https://github.com/xmidt-org/wrp-listener-examples).
+> The example module paths are now `github.com/rdkcentral/wrp-listener-examples/<example>`.
+
 Examples using wrp-listener.
 
 By moving these out of the wrp-listener library repository dependencies are
