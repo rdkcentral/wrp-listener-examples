@@ -4,91 +4,84 @@
 package main
 
 import (
-	"crypto/sha1"
+	"context"
 	"fmt"
 	"net/http"
 	"os"
 	"time"
 
-	"github.com/go-kit/kit/metrics/provider"
-	"github.com/justinas/alice"
-	"github.com/xmidt-org/bascule/acquire"
-	"github.com/xmidt-org/bascule/basculehttp"
-	webhook "github.com/xmidt-org/wrp-listener"
-	"github.com/xmidt-org/wrp-listener/hashTokenFactory"
-	secretGetter "github.com/xmidt-org/wrp-listener/secret"
-	"github.com/xmidt-org/wrp-listener/webhookClient"
-	"go.uber.org/zap"
+	webhook "github.com/rdkcentral/webhook-schema"
+	listener "github.com/rdkcentral/wrp-listener"
+)
+
+const (
+	registrationURL = "http://tr1d1um:6100/api/v3/hook"
+	receiverURL     = "http://listener-example:7100/events"
+	sharedSecret    = "secret1234"
+
+	// This Basic Auth credential is intended for local testing only.
+	// Change this.
+	registrationAuth = "Basic dXNlcjpwYXNz"
 )
 
 func main() {
-
-	// use constant secret for hash
-	secretGetter := secretGetter.NewConstantSecret("secret1234")
-
-	// set up the middleware
-	htf, err := hashTokenFactory.New("sha1", sha1.New, secretGetter)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to setup hash token factory: %v\n", err.Error())
-		os.Exit(1)
-	}
-	authConstructor := basculehttp.NewConstructor(
-		basculehttp.WithTokenFactory("sha1", htf),
-		basculehttp.WithHeaderName("X-Webpa-Signature"),
-		basculehttp.WithHeaderDelimiter("="),
-	)
-	handler := alice.New(authConstructor)
-
-	// set up the registerer
-	basicConfig := webhookClient.BasicConfig{
-		Timeout:         5 * time.Second,
-		RegistrationURL: "http://tr1d1um:6100/api/v3/hook",
-		Request: webhook.W{
-			Config: webhook.Config{
-				URL:    "http://listener-example:7100/events",
-				Secret: "secret1234",
+	whl, err := listener.New(registrationURL,
+		&webhook.RegistrationV1{
+			Config: webhook.DeliveryConfig{
+				ReceiverURL: receiverURL,
 			},
 			Events:   []string{".*"},
-			Duration: time.Minute * 1,
+			Duration: webhook.CustomDuration(time.Minute),
 		},
-	}
-
-	// This Basic Auth credentials intended to be used for local testing purposes.
-	// Change this.
-	acquirer, err := acquire.NewFixedAuthAcquirer("Basic dXNlcjpwYXNz")
+		listener.HTTPClient(&http.Client{Timeout: 5 * time.Second}),
+		listener.DecorateRequest(listener.DecoratorFunc(
+			func(r *http.Request) error {
+				r.Header.Set("Authorization", registrationAuth)
+				return nil
+			},
+		)),
+		listener.AcceptSHA1(),
+		listener.AcceptedSecrets(sharedSecret),
+		listener.Interval(55*time.Second),
+	)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create fixed auth: %v\n", err.Error())
-		os.Exit(1)
-	}
-	registerer, err := webhookClient.NewBasicRegisterer(acquirer, secretGetter, basicConfig)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to setup registerer: %v\n", err.Error())
-		os.Exit(1)
-	}
-	logger, err := zap.NewDevelopment()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to setup logger: %v\n", err.Error())
-		os.Exit(1)
-	}
-	periodicRegisterer, err := webhookClient.NewPeriodicRegisterer(registerer, 55*time.Second, logger, webhookClient.NewMeasures(provider.NewDiscardProvider()))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to setup periodic registerer: %v\n", err.Error())
-		os.Exit(1)
-	}
-	// start the registerer
-	periodicRegisterer.Start()
-
-	// start listening
-	http.Handle("/events", handler.ThenFunc(return200))
-	err = http.ListenAndServe(":7100", nil)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error serving http requests: %v\n", err.Error())
+		fmt.Fprintf(os.Stderr, "failed to set up the webhook listener: %v\n", err)
 		os.Exit(1)
 	}
 
+	// Start (and keep renewing) the webhook registration.
+	err = whl.Register(context.Background(), sharedSecret)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to register the webhook: %v\n", err)
+		os.Exit(1)
+	}
+	defer whl.Stop()
+
+	http.Handle("/events", authorized(whl, http.HandlerFunc(return200)))
+	err = http.ListenAndServe(":7100", nil) //nolint:gosec // example server without timeouts
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error serving http requests: %v\n", err)
+		os.Exit(1)
+	}
 }
 
-func return200(w http.ResponseWriter, r *http.Request) {
+// authorized only passes requests through whose signature header matches the
+// shared secret.
+func authorized(whl *listener.Listener, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, err := whl.Tokenize(r)
+		if err == nil {
+			err = whl.Authorize(r, token)
+		}
+		if err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func return200(w http.ResponseWriter, _ *http.Request) {
 	fmt.Println("received http request")
 	w.WriteHeader(http.StatusOK)
 }

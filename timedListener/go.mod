@@ -3,13 +3,9 @@ module github.com/rdkcentral/wrp-listener-examples/timedListener
 go 1.27.1
 
 require (
-	github.com/go-kit/kit v0.13.0
-	github.com/justinas/alice v1.2.0
 	github.com/rdkcentral/wrp-go/v3 v3.7.2
 	github.com/spf13/viper v1.14.0
 	github.com/stretchr/testify v1.12.1
-	github.com/xmidt-org/bascule v0.11.2
-	github.com/xmidt-org/wrp-listener v0.2.7-0.20221213174859-d1c00e6b7f16
 	go.uber.org/zap v1.28.0
 )
 
@@ -56,13 +52,6 @@ require (
 	github.com/spf13/pflag v1.0.5 // indirect
 	github.com/subosito/gotenv v1.4.1 // indirect
 	github.com/ugorji/go/codec v1.2.14 // indirect
-	github.com/xmidt-org/arrange v0.3.0 // indirect
-	github.com/xmidt-org/candlelight v0.0.12 // indirect
-	github.com/xmidt-org/chronon v0.1.1 // indirect
-	github.com/xmidt-org/clortho v0.0.4 // indirect
-	github.com/xmidt-org/sallust v0.2.0 // indirect
-	github.com/xmidt-org/touchstone v0.1.2 // indirect
-	github.com/xmidt-org/webpa-common/v2 v2.0.7 // indirect
 	go.opentelemetry.io/otel v1.11.1 // indirect
 	go.opentelemetry.io/otel/exporters/jaeger v1.11.1 // indirect
 	go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.11.1 // indirect
