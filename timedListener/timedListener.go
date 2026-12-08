@@ -4,24 +4,18 @@
 package main
 
 import (
-	"crypto/sha1"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"time"
 
-	"github.com/go-kit/kit/metrics/provider"
-	"github.com/justinas/alice"
+	webhook "github.com/rdkcentral/webhook-schema"
 	"github.com/rdkcentral/wrp-go/v3"
+	listener "github.com/rdkcentral/wrp-listener"
 	"github.com/rdkcentral/wrp-listener-examples/timedListener/interpreter"
 	"github.com/spf13/viper"
-	"github.com/xmidt-org/bascule/acquire"
-	"github.com/xmidt-org/bascule/basculehttp"
-	webhook "github.com/xmidt-org/wrp-listener"
-	"github.com/xmidt-org/wrp-listener/hashTokenFactory"
-	secretGetter "github.com/xmidt-org/wrp-listener/secret"
-	"github.com/xmidt-org/wrp-listener/webhookClient"
 	"go.uber.org/zap"
 )
 
@@ -29,21 +23,26 @@ const (
 	applicationName, apiBase = "timedListener", "/api/v1"
 )
 
+// RequestConfig is the part of the webhook registration this example lets
+// you configure.
+type RequestConfig struct {
+	ReceiverURL string
+	ContentType string
+	Secret      string
+	Events      []string
+	Duration    time.Duration
+}
+
 // WebhookConfig for creating the webhook registration
 type WebhookConfig struct {
 	RegistrationInterval time.Duration
 	Timeout              time.Duration
 	RegistrationURL      string
-	HostToRegister       string
-	Request              webhook.W
-	JWT                  acquire.RemoteBearerTokenAcquirerOptions
-	Basic                string
-}
+	Request              RequestConfig
 
-// SecretConfig for validating the incoming request
-type SecretConfig struct {
-	Header    string
-	Delimiter string
+	// Authorization for the registration request. Bearer wins if both are set.
+	Bearer string
+	Basic  string
 }
 
 // ServerConfig for configuring the listen server
@@ -54,7 +53,6 @@ type ServerConfig struct {
 // Config is the central location for the timedListenerConfig
 type Config struct {
 	Webhook      WebhookConfig
-	Secret       SecretConfig
 	Server       ServerConfig
 	TimeToListen time.Duration
 }
@@ -67,88 +65,106 @@ func main() {
 	v.SetConfigName(applicationName)
 	err := v.ReadInConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to read in viper config: %v\n", err.Error())
+		fmt.Fprintf(os.Stderr, "failed to read in viper config: %v\n", err)
 		os.Exit(1)
 	}
 	config := new(Config)
 	err = v.Unmarshal(config)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to unmarshal config: %v\n", err.Error())
+		fmt.Fprintf(os.Stderr, "failed to unmarshal config: %v\n", err)
 		os.Exit(1)
 	}
 
-	// build json logger
 	logger, err := zap.NewDevelopment()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create logger: %v\n", err.Error())
+		fmt.Fprintf(os.Stderr, "failed to create logger: %v\n", err)
 		os.Exit(1)
 	}
 
-	// use constant secret for hash
-	secretGetter := secretGetter.NewConstantSecret(config.Webhook.Request.Config.Secret)
-
-	// set up the middleware
-	htf, err := hashTokenFactory.New("sha1", sha1.New, secretGetter)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to setup hash token factory: %v\n", err.Error())
-		os.Exit(1)
+	opts := []listener.Option{
+		listener.HTTPClient(&http.Client{Timeout: config.Webhook.Timeout}),
+		listener.AcceptSHA1(),
+		listener.AcceptedSecrets(config.Webhook.Request.Secret),
+		listener.Interval(config.Webhook.RegistrationInterval),
 	}
-	authConstructor := basculehttp.NewConstructor(
-		basculehttp.WithTokenFactory("sha1", htf),
-		basculehttp.WithHeaderName(config.Secret.Header),
-		basculehttp.WithHeaderDelimiter(config.Secret.Delimiter),
+	if auth := registrationAuth(config.Webhook); auth != "" {
+		opts = append(opts, listener.DecorateRequest(listener.DecoratorFunc(
+			func(r *http.Request) error {
+				r.Header.Set("Authorization", auth)
+				return nil
+			},
+		)))
+	}
+
+	whl, err := listener.New(config.Webhook.RegistrationURL,
+		&webhook.RegistrationV1{
+			Config: webhook.DeliveryConfig{
+				ReceiverURL: config.Webhook.Request.ReceiverURL,
+				ContentType: config.Webhook.Request.ContentType,
+			},
+			Events:   config.Webhook.Request.Events,
+			Duration: webhook.CustomDuration(config.Webhook.Request.Duration),
+		},
+		opts...,
 	)
-	handler := alice.New(authConstructor)
-
-	// set up the registerer
-	basicConfig := webhookClient.BasicConfig{
-		Timeout:         config.Webhook.Timeout,
-		RegistrationURL: config.Webhook.RegistrationURL,
-		Request:         config.Webhook.Request,
-	}
-
-	// get acquirer
-	acquirer, err := determineTokenAcquirer(config.Webhook)
 	if err != nil {
-		logger.Error("failed to determine token acquirer", zap.Error(err))
-	}
-
-	registerer, err := webhookClient.NewBasicRegisterer(acquirer, secretGetter, basicConfig)
-	if err != nil {
-		logger.Error("failed to setup registerer", zap.Error(err))
+		logger.Error("failed to set up the webhook listener", zap.Error(err))
 		os.Exit(1)
 	}
-	periodicRegisterer, err := webhookClient.NewPeriodicRegisterer(registerer, config.Webhook.RegistrationInterval, logger, webhookClient.NewMeasures(provider.NewDiscardProvider()))
-	if err != nil {
-		logger.Error("failed to periodic registerer", zap.Error(err))
-		os.Exit(1)
-	}
-	// start the registerer
-	periodicRegisterer.Start()
 
 	// start listening
-	http.Handle(apiBase+"/events", handler.ThenFunc(handleEventWithLogger(logger)))
+	http.Handle(apiBase+"/events", authorized(whl, handleEventWithLogger(logger)))
 	go func() {
-		err = http.ListenAndServe(config.Server.Address, nil)
+		err := http.ListenAndServe(config.Server.Address, nil) //nolint:gosec // example server without timeouts
 		logger.Error("listener stopped", zap.Error(err))
-
 	}()
 
-	// wait for TimeToListen before last registration call
+	// Start (and keep renewing) the webhook registration.
+	err = whl.Register(context.Background(), config.Webhook.Request.Secret)
+	if err != nil {
+		logger.Error("failed to register the webhook", zap.Error(err))
+		os.Exit(1)
+	}
+
+	// Stop renewing early enough that the last registration has expired by
+	// the time TimeToListen is up, then wait for it to run out.
 	waitDuration := config.Webhook.RegistrationInterval + config.Webhook.Request.Duration
 	time.Sleep(config.TimeToListen - waitDuration)
-
-	// stop registerer
-	periodicRegisterer.Stop()
+	whl.Stop()
 	time.Sleep(waitDuration)
-
-	// end of program
 }
 
-func handleEventWithLogger(logger *zap.Logger) func(w http.ResponseWriter, r *http.Request) {
-	return func(w http.ResponseWriter, r *http.Request) {
+// registrationAuth returns the Authorization header value for the
+// registration request, or "" for none.
+func registrationAuth(c WebhookConfig) string {
+	if c.Bearer != "" {
+		return "Bearer " + c.Bearer
+	}
+	if c.Basic != "" {
+		return "Basic " + c.Basic
+	}
+	return ""
+}
+
+// authorized only passes requests through whose signature header matches the
+// shared secret.
+func authorized(whl *listener.Listener, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, err := whl.Tokenize(r)
+		if err == nil {
+			err = whl.Authorize(r, token)
+		}
+		if err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func handleEventWithLogger(logger *zap.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var msg wrp.Message
-		var err error
 		msgBytes, err := io.ReadAll(r.Body)
 		defer r.Body.Close()
 		if err != nil {
@@ -172,14 +188,12 @@ func handleEventWithLogger(logger *zap.Logger) func(w http.ResponseWriter, r *ht
 			return
 		}
 
-		// print out deviceID
 		deviceID, err := event.DeviceID()
 		if err != nil {
 			logger.Error("failed to get device id", zap.Error(err))
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		// print out eventType
 		eventType, err := event.EventType()
 		if err != nil {
 			logger.Error("failed to get event type", zap.Error(err))
@@ -189,5 +203,5 @@ func handleEventWithLogger(logger *zap.Logger) func(w http.ResponseWriter, r *ht
 		fmt.Printf("deviceID: %s, eventType:  %s\n", deviceID, eventType)
 
 		w.WriteHeader(http.StatusOK)
-	}
+	})
 }

@@ -1,16 +1,16 @@
 # SPDX-FileCopyrightText: 2019 Comcast Cable Communications Management, LLC
 # SPDX-License-Identifier: Apache-2.0
-
 ---
-authHeader: "X-Webpa-Signature"
-authDelimiter: "="
+# The request signature header (X-Webpa-Signature / X-Xmidt-Signature, sha1)
+# is handled by wrp-listener itself, so it is no longer configured here.
 webhookRequest:
-  config:
-    url: "http://listener-example:7100/endpoint"
-    secret: "SECRET"
+  receiverURL: "http://listener-example:7100/endpoint"
+  secret: "SECRET"
   events: [".*"]
   duration: "1m"
 webhookRegistrationURL: "http://tr1d1um:6100/api/v3/hook"
+# Authorization header sent with the registration request. Local testing only.
+webhookRegistrationAuth: "Basic dXNlcjpwYXNz"
 webhookTimeout: "10s"
 webhookRegistrationInterval: "1m"
 port: ":7100"

@@ -26,6 +26,8 @@ jobs:
       release-skip-publish: --skip-publish
       release-type:         program
       release-main-package: basicListener
+      # demo programs with no unit tests yet: report coverage, don't gate on it
+      tests-min-threshold:  0
       working-directory:    basicListener
     secrets: inherit
   configurableListener:
@@ -35,6 +37,8 @@ jobs:
       release-skip-publish: --skip-publish
       release-type:         program
       release-main-package: configurableListener
+      # demo programs with no unit tests yet: report coverage, don't gate on it
+      tests-min-threshold:  0
       working-directory:    configurableListener
     secrets: inherit
   timedListener:
@@ -44,5 +48,7 @@ jobs:
       release-skip-publish: --skip-publish
       release-type:         program
       release-main-package: timedListener
+      # demo programs with no unit tests yet: report coverage, don't gate on it
+      tests-min-threshold:  0
       working-directory:    timedListener
     secrets: inherit
